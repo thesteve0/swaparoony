@@ -17,7 +17,7 @@ fi
 
 # Update system packages
 sudo apt-get update && sudo apt-get install -y \
-    git curl wget build-essential \
+    git git-lfs curl wget build-essential \
     && sudo rm -rf /var/lib/apt/lists/*
 
 

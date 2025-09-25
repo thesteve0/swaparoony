@@ -12,7 +12,6 @@
     }
   },
   "runArgs": [
-    "--gpus=all",
     "--ipc=host",
     "--memory=20g",
     "--cpus=8",
@@ -32,7 +31,7 @@
     "SSH_AUTH_SOCK": "/tmp/ssh-agent.sock"
   },
   "mounts": [
-    "source=swaparoony-models,target=/workspaces/swaparoony/models,type=volume",
+    "source=${localWorkspaceFolder}/models,target=/workspaces/swaparoony/models,type=bind,consistency=cached",
     "source=swaparoony-datasets,target=/workspaces/swaparoony/data,type=volume",
     "source=swaparoony-cache-hf,target=/workspaces/swaparoony/.cache/huggingface,type=volume",
     "source=swaparoony-cache-torch,target=/workspaces/swaparoony/.cache/torch,type=volume"

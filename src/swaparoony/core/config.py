@@ -14,10 +14,13 @@ class Settings(BaseSettings):
 
     # Destination images for face swapping
     destination_images: List[str] = [
-        "data/photos-for-ai/destination/224651.jpg",
-        "data/photos-for-ai/destination/Bronzino_-_Portrait_of_a_Young_Man,_1550-1555.jpg",
-        "data/photos-for-ai/destination/Hubert_Humphrey_Portrait_Colorized.jpg",
-        "data/photos-for-ai/destination/10591115146_c8772afc14_b.jpg",
+        "data/photos-for-ai/destination/black-panther.png",
+        "data/photos-for-ai/destination/black-widow.png",
+        "data/photos-for-ai/destination/frida.png",
+        "data/photos-for-ai/destination/furiosa.png",
+        "data/photos-for-ai/destination/legolas.png",
+        "data/photos-for-ai/destination/neo.png",
+        "data/photos-for-ai/destination/yu-shu-lien.png",
     ]
 
     # API settings

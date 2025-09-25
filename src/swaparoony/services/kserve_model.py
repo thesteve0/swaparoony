@@ -12,9 +12,56 @@ from ..core.exceptions import (
     FaceSwapError,
 )
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger(__name__)
+
+class ProbeRequestFilter(logging.Filter):
+    """Filter to suppress Kubernetes probe request logs"""
+
+    def filter(self, record):
+        """Return False to suppress log record, True to keep it"""
+        # Check if this is a uvicorn access log
+        if hasattr(record, "name") and record.name == "uvicorn.access":
+            message = record.getMessage()
+
+            # Suppress GET requests to model readiness endpoints (K8s probes)
+            if '"GET /v1/models/' in message and (
+                'HTTP/1.1" 200 OK' in message or 'HTTP/1.1" 404' in message
+            ):
+                return False
+
+        # Check if this is a kserve trace log for model_ready
+        if hasattr(record, "name") and "kserve.trace" in record.name:
+            message = record.getMessage()
+            if "model_ready" in message:
+                return False
+
+        # Keep all other log records
+        return True
+
+
+# Configure logging with probe filter
+def setup_logging():
+    """Configure logging to suppress probe requests"""
+    # Get uvicorn access logger
+    uvicorn_logger = logging.getLogger("uvicorn.access")
+
+    # Get kserve trace logger
+    kserve_logger = logging.getLogger("kserve.trace")
+
+    # Create and add filter
+    probe_filter = ProbeRequestFilter()
+    uvicorn_logger.addFilter(probe_filter)
+    kserve_logger.addFilter(probe_filter)
+
+    # Set up application logger
+    logging.basicConfig(level=logging.INFO)
+    logger = logging.getLogger(__name__)
+    logger.info("Logging configured with probe request filtering")
+
+    return logger
+
+
+# Initialize logging
+logger = setup_logging()
 
 
 class KServeFaceSwapModel(kserve.Model):
@@ -67,6 +114,50 @@ class KServeFaceSwapModel(kserve.Model):
                 "detail": "Face swap models are not loaded",
             }
 
+        # GPU verification and monitoring
+        try:
+            import pynvml
+
+            # Initialize NVIDIA ML
+            pynvml.nvmlInit()
+            handle = pynvml.nvmlDeviceGetHandleByIndex(0)
+
+            # Get GPU memory info before inference
+            mem_info_before = pynvml.nvmlDeviceGetMemoryInfo(handle)
+            gpu_name = pynvml.nvmlDeviceGetName(handle).decode("utf-8")
+
+            logger.info(f"GPU: {gpu_name}")
+            logger.info(
+                f"GPU Memory before inference - Used: {mem_info_before.used // 1024**2}MB, Free: {mem_info_before.free // 1024**2}MB"
+            )
+
+        except Exception as e:
+            logger.warning(f"Could not get GPU info: {e}")
+            gpu_name = "Unknown"
+
+        # Check actual execution providers for loaded models
+        try:
+            # Check FaceAnalysis models
+            if hasattr(self.face_swap_service.app, "models"):
+                for model_name, model in self.face_swap_service.app.models.items():
+                    if hasattr(model, "session") and hasattr(
+                        model.session, "get_providers"
+                    ):
+                        providers = model.session.get_providers()
+                        logger.info(
+                            f"FaceAnalysis {model_name} using providers: {providers}"
+                        )
+
+            # Check swapper model
+            if hasattr(self.face_swap_service.swapper, "session") and hasattr(
+                self.face_swap_service.swapper.session, "get_providers"
+            ):
+                providers = self.face_swap_service.swapper.session.get_providers()
+                logger.info(f"Face swapper using providers: {providers}")
+
+        except Exception as e:
+            logger.warning(f"Could not check model providers: {e}")
+
         try:
             # Extract parameters from request
             image_b64 = request.get("image")
@@ -96,6 +187,16 @@ class KServeFaceSwapModel(kserve.Model):
                 source_face_id=source_face_id,
                 dest_face_id=dest_face_id,
             )
+
+            # Check GPU memory after inference
+            try:
+                mem_info_after = pynvml.nvmlDeviceGetMemoryInfo(handle)
+                memory_diff = (mem_info_after.used - mem_info_before.used) // 1024**2
+                logger.info(
+                    f"GPU Memory after inference - Used: {mem_info_after.used // 1024**2}MB, Change: {memory_diff:+d}MB"
+                )
+            except Exception as e:
+                logger.warning(f"Could not get post-inference GPU info: {e}")
 
             # Format response to match FastAPI schema
             swapped_images = [

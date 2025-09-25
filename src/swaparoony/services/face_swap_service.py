@@ -26,28 +26,111 @@ class FaceSwapService:
     def initialize_models(self):
         """Initialize face analysis and swapper models, preload destination images"""
         try:
+            import onnxruntime as ort
+
+            # Configure CUDA provider with minimal options
+            gpu_providers = [
+                (
+                    "CUDAExecutionProvider",
+                    {
+                        "device_id": 0,
+                    },
+                ),
+                "CPUExecutionProvider",
+            ]
+
+            # Set global ONNX Runtime providers
+            available_providers = ort.get_available_providers()
+            print(f"Available ONNX providers: {available_providers}")
+
+            # Filter to only use available providers
+            filtered_providers = []
+            for provider in gpu_providers:
+                if isinstance(provider, tuple):
+                    provider_name = provider[0]
+                else:
+                    provider_name = provider
+
+                if provider_name in available_providers:
+                    filtered_providers.append(provider)
+                    print(f"Adding provider: {provider_name}")
+                else:
+                    print(f"Provider not available: {provider_name}")
+
+            print(f"Using providers: {filtered_providers}")
+
+            # Initialize FaceAnalysis with GPU configuration
             self.app = FaceAnalysis(
                 name=settings.face_analysis_name,
                 allowed_modules=["detection", "recognition"],
+                providers=filtered_providers,
             )
             self.app.prepare(ctx_id=settings.ctx_id, det_size=settings.det_size)
 
+            # Verify FaceAnalysis model providers
+            if hasattr(self.app, "models"):
+                for model_name, model in self.app.models.items():
+                    if hasattr(model, "session") and hasattr(
+                        model.session, "get_providers"
+                    ):
+                        providers = model.session.get_providers()
+                        print(
+                            f"FaceAnalysis {model_name} initialized with providers: {providers}"
+                        )
+
+            # Initialize swapper with GPU configuration
             self.swapper = insightface.model_zoo.get_model(
-                settings.model_path, download=False, download_zip=False
+                settings.model_path,
+                download=False,
+                download_zip=False,
+                providers=filtered_providers,
             )
+
+            # Verify swapper model providers
+            if hasattr(self.swapper, "session") and hasattr(
+                self.swapper.session, "get_providers"
+            ):
+                providers = self.swapper.session.get_providers()
+                print(f"Face swapper initialized with providers: {providers}")
 
             # Log the ONNX Runtime execution providers
             providers = onnxruntime.get_available_providers()
-            print(
-                f"ONNX Runtime is using the following execution providers: {providers}"
-            )
+            print(f"ONNX Runtime available providers: {providers}")
 
             # Preload destination images
             self._load_destination_images()
 
             self._initialized = True
+            print("Models initialized successfully with GPU configuration")
+
         except Exception as e:
-            raise ModelLoadError(f"Failed to initialize models: {str(e)}")
+            print(f"GPU initialization failed, trying CPU fallback: {e}")
+            try:
+                # Fallback to CPU-only initialization
+                cpu_providers = ["CPUExecutionProvider"]
+
+                self.app = FaceAnalysis(
+                    name=settings.face_analysis_name,
+                    allowed_modules=["detection", "recognition"],
+                    providers=cpu_providers,
+                )
+                self.app.prepare(ctx_id=-1, det_size=settings.det_size)  # -1 for CPU
+
+                self.swapper = insightface.model_zoo.get_model(
+                    settings.model_path,
+                    download=False,
+                    download_zip=False,
+                    providers=cpu_providers,
+                )
+
+                self._load_destination_images()
+                self._initialized = True
+                print("Models initialized successfully with CPU fallback")
+
+            except Exception as fallback_error:
+                raise ModelLoadError(
+                    f"Failed to initialize models (GPU failed: {e}, CPU fallback failed: {fallback_error})"
+                )
 
     def _load_destination_images(self):
         """Load all destination images into memory"""

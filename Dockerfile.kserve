@@ -27,7 +27,7 @@ import insightface; \
 from insightface.app import FaceAnalysis; \
 print('Pre-downloading face analysis models...'); \
 app = FaceAnalysis(name='buffalo_l'); \
-app.prepare(ctx_id=0, det_size=(640, 640)); \
+app.prepare(ctx_id=0,det_size=(640, 640)); \
 print('Face analysis models cached successfully');"
 
 # Copy source code
