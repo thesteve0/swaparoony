@@ -55,3 +55,32 @@ spec:
       volumeMounts:
       - name: home
         mountPath: /home/user
+---
+# ClusterIP "shim" service in front of the KServe predictor pods.
+#
+# Why this exists: on this cluster OpenShift AI is configured with
+# rawDeploymentServiceConfig: Headless, so the KServe-managed service
+# (swaparoony-face-swap-predictor) has clusterIP: None. Kubernetes does NOT
+# inject <SVC>_SERVICE_HOST env vars for headless services, so the frontend's
+# nginx (which relies on service-env-var injection) cannot discover it.
+#
+# This normal ClusterIP service selects the same predictor pods and gives the
+# frontend an auto-injected SWAPAROONY_PREDICTOR_SERVICE_HOST / _PORT with zero
+# manual configuration. It is internal-only (no Route) — the predictor is never
+# exposed publicly.
+apiVersion: v1
+kind: Service
+metadata:
+  name: swaparoony-predictor
+  namespace: kcd-face-swapper
+  labels:
+    app: isvc.swaparoony-face-swap-predictor
+spec:
+  type: ClusterIP
+  selector:
+    app: isvc.swaparoony-face-swap-predictor
+  ports:
+  - name: http
+    port: 80
+    targetPort: 8080
+    protocol: TCP

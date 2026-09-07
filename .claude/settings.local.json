@@ -1,7 +1,17 @@
 {
   "permissions": {
     "allow": [
-      "WebFetch(domain:github.com)"
+      "WebFetch(domain:github.com)",
+      "Bash(oc whoami *)",
+      "Bash(oc get *)",
+      "Read(//home/stpousty/.kube/**)",
+      "Bash(env)",
+      "Bash(export KUBECONFIG=/var/home/stpousty/git/openshift-setup/install/kcd-sf.sandbox5475.opentlc.com/auth/kubeconfig)",
+      "Bash(oc api-resources *)",
+      "Bash(oc new-project *)",
+      "Bash(oc apply *)",
+      "Bash(echo *)",
+      "Bash(oc project *)"
     ],
     "deny": [],
     "ask": []
